@@ -1,0 +1,25 @@
+# Una tenda. Inclusa quattro volte da tapparella.yaml: n = numero, c = posto (n - 1), su e giu = tempi di corsa iniziali
+# (poi si cambiano dal terminale: ./tende tempi).
+cover:
+  - platform: time_based
+    id: tenda${n}
+    name: "Tenda ${n}"
+    device_class: shutter
+    has_built_in_endstop: true
+    open_duration: ${su}
+    close_duration: ${giu}
+    open_action:
+      - if:
+          condition: { lambda: "return !tende::muta;" }
+          then:
+            - script.execute: { id: premi, tenda: "${c}", tasto: "${tasto_su}" }
+    close_action:
+      - if:
+          condition: { lambda: "return !tende::muta;" }
+          then:
+            - script.execute: { id: premi, tenda: "${c}", tasto: "${tasto_giu}" }
+    stop_action:
+      - if:
+          condition: { lambda: "return !tende::muta;" }
+          then:
+            - script.execute: { id: premi, tenda: "${c}", tasto: "${tasto_stop}" }

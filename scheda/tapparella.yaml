@@ -1,0 +1,195 @@
+# Sonoff RF Bridge R2 V2.2 come secondo telecomando Nice Flor-S, per QUATTRO tende.
+# Serve U1 col firmware passthrough (scrivi_u1.py): la radio passa da GPIO1 e GPIO3, senza fili.
+#
+# Trasmette SOLO col seriale proprio (seriale_proprio), abbinato alle quattro tende: mai con quelli del telecomando
+# vero (seriali.h). La radio si usa solo per mandare un comando; il telecomando si ascolta solo su richiesta.
+# Prima di compilare: ./scarica_tabelle.sh e python3 prepara.py (vedi README.it.md).
+
+substitutions:
+  # Tasti Flor-S, confermati con la cattura: Alza=1, Stop=2, Abbassa=4.
+  tasto_su: "1"
+  tasto_stop: "2"
+  tasto_giu: "4"
+
+  # Collegamento diretto con l'iHost. CAMBIA l'indirizzo; se non hai un iHost lascialo cosi'.
+  ihost: http://192.168.1.10
+  # true = tenda alzata vuol dire CHIUSA: sull'iHost "apri" abbassa. Per una tapparella normale metti "false".
+  alzata_chiusa: "true"
+  chiave: !secret chiave_ihost
+  # La Sonoff come telecomando a se' (./tende.py abbina)
+  proprio: !secret seriale_proprio
+
+# Tempi di corsa INIZIALI: quelli impostati dal terminale (./tende tempi) restano nella scheda e valgono di piu'.
+#  su = da chiusa ad aperta, giu = da aperta a chiusa.
+packages:
+  tenda1: !include { file: tenda.yaml, vars: { n: 1, c: 0, su: 25s, giu: 25s } }
+  tenda2: !include { file: tenda.yaml, vars: { n: 2, c: 1, su: 25s, giu: 25s } }
+  tenda3: !include { file: tenda.yaml, vars: { n: 3, c: 2, su: 25s, giu: 25s } }
+  tenda4: !include { file: tenda.yaml, vars: { n: 4, c: 3, su: 25s, giu: 25s } }
+
+esphome:
+  name: tapparella
+  friendly_name: Tapparella
+  min_version: 2026.8.0
+  includes:
+    - codes.h
+    - flor_s.h
+    - tabelle.h
+    - cercatore.h
+    - seriali.h
+    - tende.h
+    - ihost_messaggi.h
+    - ihost.h
+    - console.h
+  on_boot:
+    - priority: 1000  # non abbassare: spegne la radio e prenota il posto dei contatori
+      then:
+        - lambda: "tende::subito(); ihost::prepara_memoria(); console::prepara_memoria(${proprio}, id(ser0) - 1);"
+    - priority: -100  # quando rete e pagina web sono pronte
+      then:
+        - lambda: |-
+            // Nomi con cui le tende compaiono nell'iHost (poi si possono cambiare li').
+            static const char *const NOMI[] = {"Tenda 1", "Tenda 2", "Tenda 3", "Tenda 4"};
+            esphome::cover::Cover *const tende_[] = {id(tenda1), id(tenda2), id(tenda3), id(tenda4)};
+            for (int i = 0; i < 4; i++) {
+              ihost::tenda[i] = tende_[i];
+              ihost::nomi[i] = NOMI[i];
+            }
+            ihost::alzata_chiusa = ${alzata_chiusa};
+            ihost::avvia(id(rete), "${ihost}", "${chiave}");
+            esphome::time_based::TimeBasedCover *const corse[] = {id(tenda1), id(tenda2), id(tenda3), id(tenda4)};
+            console::premi = [](int tenda, int tasto) { id(premi).execute(tenda, tasto); };
+            console::avvia(corse);
+            id(pronto) = true;
+
+esp8266:
+  board: esp8285
+  restore_from_flash: true
+
+# GPIO1 e GPIO3 sono la radio: niente log sulla seriale. I log si leggono dalla pagina web.
+logger:
+  baud_rate: 0
+  level: INFO  # i messaggi di dettaglio occupano spazio che serve per aggiornarsi via Wi-Fi
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+mdns:
+  disabled: true  # si usa sempre l'indirizzo IP: cosi' resta spazio per gli aggiornamenti
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+web_server:
+  port: 80
+  version: 2
+  local: true
+  auth:
+    type: basic
+    username: !secret web_utente
+    password: !secret web_password
+
+status_led:
+  pin:
+    number: GPIO13
+    inverted: true
+
+http_request:
+  id: rete
+  timeout: 4s
+  verify_ssl: false
+  esp8266_disable_ssl_support: true
+
+globals:
+  - id: pronto
+    type: bool
+    initial_value: "false"
+  - id: codice
+    type: uint16_t
+    initial_value: "0"
+  # Seriale del telecomando vero per la tenda 1 (gruppo: quello prima). Serve a riconoscerlo e a NON usarlo mai.
+  - id: ser0
+    type: uint32_t
+    initial_value: !secret seriale_1
+
+remote_transmitter:
+  id: radio
+  pin: GPIO1
+  carrier_duty_percent: 100%
+
+interval:
+  - interval: 10ms
+    then:
+      - lambda: |-
+          tende::giro();
+          if (id(pronto)) {
+            ihost::giro();
+            console::giro();
+          }
+
+script:
+  # Una "pressione" su una tenda: un solo codice, ripetuto in piu' trame.
+  # mode queued: le pressioni (anche quelle di gruppo) non si sovrappongono mai.
+  - id: premi
+    mode: queued
+    max_runs: 16
+    parameters:
+      tenda: int
+      tasto: int
+    then:
+      - if:
+          condition:
+            lambda: "return tende::prepara(tenda, tasto, id(codice));"
+          then:
+            - repeat:
+                count: !lambda "return tende::ripetizioni;"
+                then:
+                  - remote_transmitter.transmit_raw:
+                      transmitter_id: radio
+                      code: !lambda "return tende::trama(id(codice), tasto, iteration);"
+                  - delay: 16ms
+            - lambda: "tende::finito();"
+
+button:
+  - platform: template
+    name: "Collega all'iHost"
+    on_press:
+      - lambda: "if (id(pronto)) ihost::collega();"
+  # Lo stesso comando alle quattro tende, una dopo l'altra: consuma un codice per ciascuna.
+  - platform: template
+    name: "Tutte su"
+    on_press:
+      - repeat:
+          count: 4
+          then:
+            - script.execute: { id: premi, tenda: !lambda "return iteration;", tasto: "${tasto_su}" }
+  - platform: template
+    name: "Tutte stop"
+    on_press:
+      - repeat:
+          count: 4
+          then:
+            - script.execute: { id: premi, tenda: !lambda "return iteration;", tasto: "${tasto_stop}" }
+  - platform: template
+    name: "Tutte giu"
+    on_press:
+      - repeat:
+          count: 4
+          then:
+            - script.execute: { id: premi, tenda: !lambda "return iteration;", tasto: "${tasto_giu}" }
+
+text_sensor:
+  - platform: template
+    name: "Avviso"
+    update_interval: 2s
+    lambda: "return tende::avviso;"
+  - platform: template
+    name: "iHost"
+    update_interval: 2s
+    lambda: "return ihost::situazione;"
+  - platform: template
+    name: "Ultimo comando iHost"
+    update_interval: 1s
+    lambda: "return ihost::ultimo;"

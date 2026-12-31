@@ -1,0 +1,25 @@
+sonoff-r2-v22-nice-flor-s
+Copyright 2026 albertogasta-cmyk
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Work by others:
+
+- NiceFlor-ESPHome (TimelessNL, fork by anael-root), Apache-2.0
+  https://github.com/anael-root/NiceFlor-ESPHome
+  Nice Flor-S encoding algorithm, reimplemented in scheda/flor_s.h and nice.py; reference encoder adapted in
+  prove/prova_codici.cpp. Its tables (codes.h) are not included: scheda/scarica_tabelle.sh downloads them.
+
+- RF-Bridge-OB38S003 v0.4.16 (mightymos), BSD-2-Clause, Copyright (c) 2023, Jonathan Armstrong
+  https://github.com/mightymos/RF-Bridge-OB38S003
+  firmware_u1/passthrough_main_OB38S003.hex is the unmodified release file.
+  Licence text: THIRD_PARTY_LICENSES/RF-Bridge-OB38S003.txt
+
+Documentation used, no code included:
+
+- OnbrightFlasher and msm9066_capture (mightymos): OB38S003 programming protocol
+  https://github.com/mightymos/OnbrightFlasher  https://github.com/mightymos/msm9066_capture
+- Flipper Zero firmware: layout of the 72-bit frames, and two sample frames used in the tests
+  https://github.com/flipperdevices/flipperzero-firmware
+
+Nice, Era and Flor-S are trademarks of Nice S.p.A.; SONOFF and iHost of their owners. No affiliation.

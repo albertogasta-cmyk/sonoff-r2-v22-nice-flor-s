@@ -1,0 +1,18 @@
+# Dati privati: password, seriali del telecomando, codici captati, copie della memoria
+secrets.yaml
+config.json
+*.jsonl
+*.log
+*.bin
+*.bin.parziale
+salvataggi/
+
+# File generati
+.esphome/
+scheda/build/
+codes.h
+codes.h.parziale
+prove/costruite/
+__pycache__/
+.DS_Store
+.claude/
